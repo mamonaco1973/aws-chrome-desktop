@@ -17,7 +17,6 @@ trap 'rc=$?; echo "ERROR: exit=$rc line=$LINENO cmd=$BASH_COMMAND time=$(date -I
 # Xubuntu + Chrome Remote Desktop bootstrap.
 # - Creates the local desktop user (crduser) with its password from
 #   Secrets Manager and passwordless sudo.
-# - Enables SSH password authentication (XRDP already uses PAM).
 # - Writes a ready marker that register-crd.sh waits for.
 #
 # The host is NOT registered with Google here: that needs a one-time code
@@ -52,12 +51,7 @@ usermod -aG sudo "$user_name"
 echo "$user_name ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/10-crd-user
 chmod 440 /etc/sudoers.d/10-crd-user
 
-# Section 3: Enable password authentication for SSH.
-sed -i 's/PasswordAuthentication no/PasswordAuthentication yes/g' \
-  /etc/ssh/sshd_config.d/60-cloudimg-settings.conf
-systemctl restart ssh
-
-# Section 4: Signal readiness to register-crd.sh.
+# Section 3: Signal readiness to register-crd.sh.
 mkdir -p /var/lib/crd
 date -Is > /var/lib/crd/ready
 

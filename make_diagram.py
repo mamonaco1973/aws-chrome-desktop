@@ -163,8 +163,8 @@ ALT = ("Packer builds a Chrome Desktop AMI (Xfce, XRDP and the Chrome Remote "
        "and later connects with the PIN. register-crd.sh on your workstation "
        "sends each code to its host through SSM Run Command, which runs "
        "start-host on Xubuntu and remoting_start_host on Windows. Neither "
-       "host accepts inbound connections; XRDP, SSH and RDP are reached "
-       "through SSM port forwarding.")
+       "host accepts inbound connections; XRDP and RDP are reached through "
+       "SSM port forwarding, and a shell through Session Manager.")
 
 # ------------------------------------------------------------------------------
 # Rendering

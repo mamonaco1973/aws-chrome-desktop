@@ -22,7 +22,7 @@ each host has one local account.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="architecture-dark.svg">
-  <img alt="Packer builds a Chrome Desktop AMI (Xfce, XRDP and the Chrome Remote Desktop host) from Canonical's Ubuntu 26.04 LTS image, and the Xubuntu desktop is launched from it. A Windows Server 2025 host runs beside it. Both hosts read their crduser password and the Chrome Remote Desktop PIN from Secrets Manager, and both make outbound HTTPS connections to Google's Chrome Remote Desktop service, where your browser gets a one-time code and later connects with the PIN. register-crd.sh on your workstation sends each code to its host through SSM Run Command, which runs start-host on Xubuntu and remoting_start_host on Windows. Neither host accepts inbound connections; XRDP, SSH and RDP are reached through SSM port forwarding." src="architecture-light.svg">
+  <img alt="Packer builds a Chrome Desktop AMI (Xfce, XRDP and the Chrome Remote Desktop host) from Canonical's Ubuntu 26.04 LTS image, and the Xubuntu desktop is launched from it. A Windows Server 2025 host runs beside it. Both hosts read their crduser password and the Chrome Remote Desktop PIN from Secrets Manager, and both make outbound HTTPS connections to Google's Chrome Remote Desktop service, where your browser gets a one-time code and later connects with the PIN. register-crd.sh on your workstation sends each code to its host through SSM Run Command, which runs start-host on Xubuntu and remoting_start_host on Windows. Neither host accepts inbound connections; XRDP and RDP are reached through SSM port forwarding, and a shell through Session Manager." src="architecture-light.svg">
 </picture>
 
 Regenerate with `python3 make_diagram.py`.
@@ -92,8 +92,12 @@ Chrome Remote Desktop: https://remotedesktop.google.com/access
 PIN (both hosts):      482915
 Sign-in (both hosts):  crduser / orange-481920
 
-Windows host:          ec2-203-0-113-10.compute-1.amazonaws.com
-Xubuntu host:          ec2-203-0-113-20.compute-1.amazonaws.com
+Windows instance:      i-0123456789abcdef0
+Xubuntu instance:      i-0fedcba9876543210
+
+Shell over SSM (no open ports):
+  aws ssm start-session --target i-0123456789abcdef0
+  aws ssm start-session --target i-0fedcba9876543210
 
 Not registered yet? ./register-crd.sh
 ============================================================

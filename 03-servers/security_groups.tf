@@ -12,8 +12,8 @@
 #     - SSM (register-crd.sh, Session Manager, port forwarding): the agent
 #       connects out to AWS.
 #     - Secrets Manager and package downloads.
-#   XRDP, SSH and RDP still work through SSM port forwarding (see README),
-#   without opening a port.
+#   XRDP and RDP still work through SSM port forwarding, and a shell through
+#   Session Manager (see README), without opening a port.
 #
 # ================================================================================
 

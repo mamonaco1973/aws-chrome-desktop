@@ -25,8 +25,8 @@ data "aws_ami" "latest_desktop_ami" {
 # ==============================================================================
 # EC2 Instance: Xubuntu Desktop
 # ------------------------------------------------------------------------------
-# Ubuntu 26.04 + Xfce, reached over Chrome Remote Desktop (XRDP and SSH
-# through SSM port forwarding).
+# Ubuntu 26.04 + Xfce, reached over Chrome Remote Desktop (XRDP through SSM
+# port forwarding, a shell through Session Manager).
 # User data creates the local crduser account; register-crd.sh links the
 # host to a Google account afterwards.
 # ==============================================================================
