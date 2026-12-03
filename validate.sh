@@ -71,5 +71,5 @@ echo "Shell over SSM (no open ports):"
 echo "  aws ssm start-session --target ${windows_id:-<windows-id>}"
 echo "  aws ssm start-session --target ${xubuntu_id:-<xubuntu-id>}"
 echo
-echo "Not registered yet? ./register-crd.sh"
+echo "Next: link the hosts to Google with ./register-crd.sh"
 echo "============================================================"

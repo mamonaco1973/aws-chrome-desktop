@@ -6,9 +6,10 @@
 #   1. Deploy the VPC and the lab's secrets with Terraform.
 #   2. Build a Xubuntu + XRDP + Chrome Remote Desktop AMI with Packer.
 #   3. Deploy the Xubuntu and Windows Server 2025 hosts.
-#   4. Run ./register-crd.sh (interactive terminals only), which waits for
-#      each host and asks for its one-time code from
-#      https://remotedesktop.google.com/headless.
+#   4. Run ./validate.sh.
+#
+# Registering the hosts with Chrome Remote Desktop is a separate step:
+# run ./register-crd.sh afterwards.
 #
 # Requirements:
 #   - AWS CLI configured.
@@ -101,19 +102,6 @@ terraform init
 terraform apply -auto-approve
 
 cd .. || exit
-
-
-# ------------------------------------------------------------------------------
-# Chrome Remote Desktop Registration
-# ------------------------------------------------------------------------------
-# Needs a person at the keyboard to paste two codes, so it only runs from an
-# interactive terminal. Otherwise run ./register-crd.sh yourself.
-# ------------------------------------------------------------------------------
-if [ -t 0 ]; then
-  ./register-crd.sh
-else
-  echo "NOTE: Not an interactive terminal; run ./register-crd.sh to link the hosts."
-fi
 
 
 # ------------------------------------------------------------------------------

@@ -58,11 +58,13 @@ log into either host to set it up.
 ```bash
 git clone https://github.com/mamonaco1973/aws-chrome-desktop.git
 cd aws-chrome-desktop
-./apply.sh       # 1: VPC + secrets  2: AMI (Packer)  3: hosts  then register-crd.sh
+./apply.sh         # 1: VPC + secrets  2: AMI (Packer)  3: hosts  then validate.sh
+./register-crd.sh  # link both hosts to your Google account
 ```
 
-From an interactive terminal, `apply.sh` ends by running `register-crd.sh`.
-For each host it:
+`apply.sh` builds everything and ends with `validate.sh`. Registration is a
+separate step: run `./register-crd.sh` from an interactive terminal once the
+build is done. For each host it:
 
 1. waits for the host to come online in SSM and finish its user data. Windows
    takes the longest, since it installs the AWS CLI, the CRD host
@@ -81,7 +83,8 @@ For each host it:
 3. runs the registration on the host with the PIN from `pin_crd`. If a code
    has expired, the script asks for a fresh one.
 
-Then `validate.sh` prints the PIN and logins:
+`validate.sh` (run at the end of `apply.sh`, or any time) prints the PIN
+and logins:
 
 ```
 ============================================================
@@ -99,13 +102,12 @@ Shell over SSM (no open ports):
   aws ssm start-session --target i-0123456789abcdef0
   aws ssm start-session --target i-0fedcba9876543210
 
-Not registered yet? ./register-crd.sh
+Next: link the hosts to Google with ./register-crd.sh
 ============================================================
 ```
 
-Run `./register-crd.sh` yourself if `apply.sh` ran non-interactively, if you
-skipped a host, or to register again. Use `./register-crd.sh linux` or
-`./register-crd.sh windows` for one host.
+Run `./register-crd.sh` again if you skipped a host or to register again.
+Use `./register-crd.sh linux` or `./register-crd.sh windows` for one host.
 
 ## Connect
 
@@ -197,7 +199,7 @@ this video: [AWS + Terraform: Easy Setup](https://youtu.be/BCMQo0CB9wk).
 ## Teardown
 
 ```bash
-./destroy.sh     # destroys the hosts, deregisters the AMIs, destroys the VPC and secrets
+./destroy.sh       # destroys the hosts, deregisters the AMIs, destroys the VPC and secrets
 ```
 
 The hosts stay in your CRD device list as offline. Delete **AWS - Xubuntu 26.04**
