@@ -1,82 +1,35 @@
 # ==============================================================================
-# EC2 Instance: Windows AD Administration Server
+# EC2 Instance: Windows Server 2025
 # ------------------------------------------------------------------------------
-# Deploys a Windows Server instance used for AD administration.
-#
-# Notes:
-#   - NOT a Domain Controller.
-#   - Used for RDP access and AD management tools (RSAT, ADUC, PowerShell).
-#   - Connects to AD services hosted on separate infrastructure.
+# Standalone (workgroup) Windows host, reached over Chrome Remote Desktop
+# (RDP through SSM port forwarding). User data creates the local crduser account and installs the CRD
+# host and Chrome; register-crd.sh links the host to a Google account.
 # ==============================================================================
 
-resource "aws_instance" "windows_ad_instance" {
+resource "aws_instance" "windows_instance" {
 
-  # ---------------------------------------------------------------------------
-  # Amazon Machine Image (AMI)
-  # ---------------------------------------------------------------------------
-  # Uses latest Windows Server 2022 AMI from data source.
   ami = data.aws_ami.windows_ami.id
 
+  # t3.large: 2 vCPU, 8 GiB RAM. Server 2025 with a desktop session and
+  # Chrome is sluggish on 4 GiB.
+  instance_type = "t3.large"
 
-  # ---------------------------------------------------------------------------
-  # Instance Type
-  # ---------------------------------------------------------------------------
-  # t3.medium: 2 vCPU, 4 GiB RAM.
-  # Suitable for AD tools and RDP administration.
-  instance_type = "t3.medium"
+  subnet_id = data.aws_subnet.crd_subnet.id
 
+  # No inbound ports: CRD (curtain mode RDP is local) and SSM are outbound.
+  vpc_security_group_ids = [aws_security_group.crd_sg.id]
 
-  # ---------------------------------------------------------------------------
-  # Networking
-  # ---------------------------------------------------------------------------
-  # Launch into designated subnet.
-  subnet_id = data.aws_subnet.vm_subnet_1.id
-
-  # Apply security groups.
-  vpc_security_group_ids = [
-    aws_security_group.ad_rdp_sg.id
-  ]
-
-  # Assign public IP at launch.
-  # Restrict RDP access to trusted IP ranges.
   associate_public_ip_address = true
 
-
-  # ---------------------------------------------------------------------------
-  # IAM Instance Profile
-  # ---------------------------------------------------------------------------
-  # Grants access to AWS services (Secrets Manager, SSM).
+  # Secrets Manager (crduser password, CRD PIN) and SSM.
   iam_instance_profile = aws_iam_instance_profile.ec2_secrets_profile.name
 
-
-  # ---------------------------------------------------------------------------
-  # User Data Bootstrap
-  # ---------------------------------------------------------------------------
-  # Executes PowerShell script on first boot.
-  # Parameters:
-  #   - admin_secret : Secrets Manager entry for admin credentials.
-  #   - domain_fqdn  : AD domain FQDN.
-  #   - samba_server : Private DNS of Xubuntu instance.
   user_data = templatefile("./scripts/userdata.ps1", {
-    admin_secret = "admin_ad_credentials_xubuntu"
-    domain_fqdn  = var.dns_zone
-    samba_server = aws_instance.xubuntu_instance.private_dns
+    user_secret = "crduser_credentials_crd"
+    region      = var.region
   })
 
-
-  # ---------------------------------------------------------------------------
-  # Tags
-  # ---------------------------------------------------------------------------
   tags = {
-    Name = "xubuntu-ad-admin"
+    Name = "crd-windows"
   }
-
-
-  # ---------------------------------------------------------------------------
-  # Dependencies
-  # ---------------------------------------------------------------------------
-  # Ensure Xubuntu instance exists before admin server launch.
-  depends_on = [
-    aws_instance.xubuntu_instance
-  ]
 }

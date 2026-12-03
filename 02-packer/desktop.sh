@@ -20,10 +20,6 @@ set -euo pipefail
 # ================================================================================
 APPS=(
   /usr/share/applications/google-chrome.desktop
-  /var/lib/snapd/desktop/applications/firefox_firefox.desktop
-  /usr/share/applications/com.microsoft.VSCode.desktop
-  /usr/share/applications/postman.desktop
-  /usr/share/applications/onlyoffice-desktopeditors.desktop
 )
 
 SKEL_DESKTOP="/etc/skel/Desktop"

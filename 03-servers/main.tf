@@ -11,25 +11,27 @@ provider "aws" {
 
 
 # ==============================================================================
-# Data Source: AD Admin Secret
+# Data Sources: Secrets (created in 01-network)
 # ------------------------------------------------------------------------------
-# Retrieves the AWS Secrets Manager secret containing AD admin credentials.
-# Used for domain join and authentication operations.
+# The hosts read these at boot (crduser password) and at registration (PIN).
 # ==============================================================================
 
-data "aws_secretsmanager_secret" "admin_secret" {
-  name = "admin_ad_credentials_xubuntu"
+data "aws_secretsmanager_secret" "user_secret" {
+  name = "crduser_credentials_crd"
+}
+
+data "aws_secretsmanager_secret" "pin_secret" {
+  name = "pin_crd"
 }
 
 
 # ==============================================================================
-# Data Source: VPC (Active Directory)
+# Data Source: VPC
 # ------------------------------------------------------------------------------
-# Locates the VPC used for Active Directory infrastructure.
-# Filtered by Name tag provided via variable var.vpc_name.
+# Locates the lab VPC by its Name tag (var.vpc_name).
 # ==============================================================================
 
-data "aws_vpc" "ad_vpc" {
+data "aws_vpc" "crd_vpc" {
   filter {
     name   = "tag:Name"
     values = [var.vpc_name]
@@ -38,56 +40,27 @@ data "aws_vpc" "ad_vpc" {
 
 
 # ==============================================================================
-# Data Source: VM Subnet
-# ------------------------------------------------------------------------------
-# Retrieves subnet for EC2 desktop instances.
-# Filtered by:
-#   - VPC ID
-#   - Name tag = vm-subnet-1
+# Data Source: Public Subnet
 # ==============================================================================
 
-data "aws_subnet" "vm_subnet_1" {
+data "aws_subnet" "crd_subnet" {
 
   filter {
     name   = "vpc-id"
-    values = [data.aws_vpc.ad_vpc.id]
+    values = [data.aws_vpc.crd_vpc.id]
   }
 
   filter {
     name   = "tag:Name"
-    values = ["vm-subnet-1"]
+    values = ["crd-subnet"]
   }
 }
 
 
 # ==============================================================================
-# Data Source: AD Subnet
+# Data Source: Windows Server 2025 AMI
 # ------------------------------------------------------------------------------
-# Retrieves subnet used for Active Directory services.
-# Filtered by:
-#   - VPC ID
-#   - Name tag = ad-subnet
-# ==============================================================================
-
-data "aws_subnet" "ad_subnet" {
-
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.ad_vpc.id]
-  }
-
-  filter {
-    name   = "tag:Name"
-    values = ["ad-subnet"]
-  }
-}
-
-
-# ==============================================================================
-# Data Source: Windows Server 2022 AMI
-# ------------------------------------------------------------------------------
-# Retrieves the most recent Windows Server 2022 AMI from AWS.
-# Ensures latest official base image is used for deployments.
+# Retrieves the most recent Windows Server 2025 AMI from AWS.
 # ==============================================================================
 
 data "aws_ami" "windows_ami" {
@@ -97,6 +70,6 @@ data "aws_ami" "windows_ami" {
 
   filter {
     name   = "name"
-    values = ["Windows_Server-2022-English-Full-Base-*"]
+    values = ["Windows_Server-2025-English-Full-Base-*"]
   }
 }

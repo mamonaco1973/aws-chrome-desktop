@@ -4,31 +4,16 @@
 # ================================================================================
 #
 # Purpose:
-#   Validate the deployment by locating key instance endpoints and
-#   printing a clean, aligned summary for quick copy/paste access,
-#   including a domain login to sign in with.
-#
-# What This Script Does:
-#   - Queries EC2 for instances by Name tag.
-#   - Extracts Public DNS names (for RDP / SSH / XRDP access paths).
-#   - Reads jsmith's AD password from Secrets Manager.
+#   Print the two hosts, crduser's password (the same on both), and the
+#   Chrome Remote Desktop PIN for quick copy/paste.
 #
 # Requirements:
-#   - AWS CLI installed and configured with appropriate permissions.
-#   - Instances must be tagged:
-#       * Name = xubuntu-ad-admin
-#       * Name = xubuntu-instance
-#
-# Output:
-#   - Prints a short banner and aligned key/value lines.
+#   - AWS CLI and jq.
+#   - Instances tagged Name = crd-windows and Name = crd-xubuntu.
 #
 # ================================================================================
 
 set -euo pipefail
-
-# ================================================================================
-# SECTION: Configuration
-# ================================================================================
 
 export AWS_DEFAULT_REGION="us-east-1"
 
@@ -37,63 +22,49 @@ export AWS_DEFAULT_REGION="us-east-1"
 # ================================================================================
 
 get_public_dns_by_name_tag() {
-  local name_tag="$1"
-
   aws ec2 describe-instances \
-    --filters "Name=tag:Name,Values=${name_tag}" \
+    --filters "Name=tag:Name,Values=$1" "Name=instance-state-name,Values=running" \
     --query "Reservations[].Instances[].PublicDnsName" \
     --output text | xargs
 }
 
-print_kv() {
-  local key="$1"
-  local value="$2"
+# get_secret_field <secret-id> <field>
+get_secret_field() {
+  aws secretsmanager get-secret-value --secret-id "$1" \
+    --query SecretString --output text 2>/dev/null | jq -r ".$2" || true
+}
 
-  printf "%-28s %s\n" "${key}:" "${value}"
+print_kv() {
+  printf "%-22s %s\n" "$1:" "$2"
+}
+
+or_missing() {
+  if [ -z "$1" ]; then echo "NOT FOUND ($2)"; else echo "$1"; fi
 }
 
 # ================================================================================
-# SECTION: Lookup Endpoints
+# SECTION: Lookups
 # ================================================================================
 
-windows_dns="$(get_public_dns_by_name_tag "xubuntu-ad-admin")"
-desktop_dns="$(get_public_dns_by_name_tag "xubuntu-instance")"
-
-# jsmith is in mcloud-users and linux-admins (sudo on the desktop).
-jsmith_password="$(aws secretsmanager get-secret-value \
-  --secret-id jsmith_ad_credentials_xubuntu \
-  --query SecretString --output text 2>/dev/null | jq -r .password || true)"
+windows_dns="$(get_public_dns_by_name_tag crd-windows)"
+xubuntu_dns="$(get_public_dns_by_name_tag crd-xubuntu)"
+password="$(get_secret_field crduser_credentials_crd password)"
+pin="$(get_secret_field pin_crd pin)"
 
 # ================================================================================
 # SECTION: Output
 # ================================================================================
 
-echo "==============================================================================="
-echo "VALIDATION RESULTS: AD + XUBUNTU DESKTOP"
-echo "==============================================================================="
+echo "============================================================"
+echo "BUILD VALIDATION RESULTS"
+echo "============================================================"
 echo
-
-if [ -z "${windows_dns}" ]; then
-  print_kv "Windows AD Admin Host" "NOT FOUND (Name=xubuntu-ad-admin)"
-else
-  print_kv "Windows AD Admin Host" "${windows_dns}"
-fi
-
-if [ -z "${desktop_dns}" ]; then
-  print_kv "Xubuntu Desktop Host" "NOT FOUND (Name=xubuntu-instance)"
-else
-  print_kv "Xubuntu Desktop Host" "${desktop_dns}"
-fi
-
+print_kv "Chrome Remote Desktop" "https://remotedesktop.google.com/access"
+print_kv "PIN (both hosts)" "$(or_missing "$pin" "secret pin_crd")"
+print_kv "Sign-in (both hosts)" "crduser / $(or_missing "$password" "secret crduser_credentials_crd")"
 echo
-if [ -z "${jsmith_password}" ]; then
-  print_kv "Sign in" "NOT FOUND (secret jsmith_ad_credentials_xubuntu)"
-else
-  print_kv "Sign in" "jsmith / ${jsmith_password}"
-fi
-printf "%-28s %s\n" "" "Desktop: jsmith. Windows: MCLOUD\\jsmith."
-printf "%-28s %s\n" "" "Other users: <user>_ad_credentials_xubuntu"
-printf "%-28s %s\n" "" "in Secrets Manager."
-
+print_kv "Windows host" "$(or_missing "$windows_dns" "Name=crd-windows")"
+print_kv "Xubuntu host" "$(or_missing "$xubuntu_dns" "Name=crd-xubuntu")"
 echo
-echo "==============================================================================="
+echo "Not registered yet? ./register-crd.sh"
+echo "============================================================"

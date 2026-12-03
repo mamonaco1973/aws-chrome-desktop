@@ -1,11 +1,14 @@
 #!/bin/bash
 # ==============================================================================
-# AD + Server Deployment Orchestration Script
+# Chrome Remote Desktop Lab Deployment Script
 # ------------------------------------------------------------------------------
-# Automates a three-phase build:
-#   1. Deploy Active Directory resources with Terraform.
-#   2. Build a Xubuntu XRDP AMI with Packer.
-#   3. Deploy EC2 servers and join them to the AD domain.
+# Automates a three-phase build, then registration:
+#   1. Deploy the VPC and the lab's secrets with Terraform.
+#   2. Build a Xubuntu + XRDP + Chrome Remote Desktop AMI with Packer.
+#   3. Deploy the Xubuntu and Windows Server 2025 hosts.
+#   4. Run ./register-crd.sh (interactive terminals only), which waits for
+#      each host and asks for its one-time code from
+#      https://remotedesktop.google.com/headless.
 #
 # Requirements:
 #   - AWS CLI configured.
@@ -22,7 +25,6 @@
 # Configuration
 # ------------------------------------------------------------------------------
 export AWS_DEFAULT_REGION="us-east-1"
-DNS_ZONE="mcloud.mikecloud.com"
 set -e
 
 
@@ -40,13 +42,13 @@ fi
 
 
 # ------------------------------------------------------------------------------
-# Phase 1: Build AD Instance
+# Phase 1: Build Network and Secrets
 # ------------------------------------------------------------------------------
-# Deploy AD first to ensure DNS and domain join prerequisites exist.
+# The VPC hosts the Packer build; the secrets must exist before the hosts.
 # ------------------------------------------------------------------------------
-echo "NOTE: Building Active Directory instance..."
+echo "NOTE: Building network and secrets..."
 
-cd 01-directory || { echo "ERROR: Missing 01-directory dir"; exit 1; }
+cd 01-network || { echo "ERROR: Missing 01-network dir"; exit 1; }
 
 terraform init
 terraform apply -auto-approve
@@ -55,29 +57,29 @@ cd .. || exit
 
 
 # ------------------------------------------------------------------------------
-# Phase 2: Build Xubuntu XRDP AMI with Packer
+# Phase 2: Build Chrome Desktop AMI with Packer
 # ------------------------------------------------------------------------------
 # Resolve network values from the target VPC/subnet, then build the AMI.
 # ------------------------------------------------------------------------------
 vpc_id=$(aws ec2 describe-vpcs \
-  --filters "Name=tag:Name,Values=xubuntu-vpc" \
+  --filters "Name=tag:Name,Values=crd-vpc" \
   --query "Vpcs[0].VpcId" \
   --output text)
 
 subnet_id=$(aws ec2 describe-subnets \
   --filters \
     "Name=vpc-id,Values=${vpc_id}" \
-    "Name=tag:Name,Values=vm-subnet-1" \
+    "Name=tag:Name,Values=crd-subnet" \
   --query "Subnets[0].SubnetId" \
   --output text)
 
 cd 02-packer || { echo "ERROR: Missing 02-packer dir"; exit 1; }
 
-echo "NOTE: Building Xubuntu XRDP AMI with Packer..."
+echo "NOTE: Building Chrome Desktop AMI with Packer..."
 
-packer init ./xubuntu_ami.pkr.hcl
+packer init ./chrome_desktop_ami.pkr.hcl
 packer build -var "vpc_id=${vpc_id}" -var "subnet_id=${subnet_id}" \
-  ./xubuntu_ami.pkr.hcl || {
+  ./chrome_desktop_ami.pkr.hcl || {
     echo "ERROR: Packer build failed. Aborting."
     cd ..
     exit 1
@@ -99,6 +101,19 @@ terraform init
 terraform apply -auto-approve
 
 cd .. || exit
+
+
+# ------------------------------------------------------------------------------
+# Chrome Remote Desktop Registration
+# ------------------------------------------------------------------------------
+# Needs a person at the keyboard to paste two codes, so it only runs from an
+# interactive terminal. Otherwise run ./register-crd.sh yourself.
+# ------------------------------------------------------------------------------
+if [ -t 0 ]; then
+  ./register-crd.sh
+else
+  echo "NOTE: Not an interactive terminal; run ./register-crd.sh to link the hosts."
+fi
 
 
 # ------------------------------------------------------------------------------

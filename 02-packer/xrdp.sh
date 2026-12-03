@@ -68,10 +68,9 @@ sudo systemctl enable xrdp
 echo "NOTE: XRDP installation and configuration complete."
 
 # ---------------------------------------------------------------------------------
-# PAM: environment, then the system stack (SSSD + mkhomedir)
+# PAM: environment, then the system stack
 # ---------------------------------------------------------------------------------
-# Home directories come from pam_mkhomedir in common-session, enabled at boot
-# by userdata.sh (pam-auth-update --enable mkhomedir; HOME_MODE 0700).
+# Local accounts only; userdata.sh creates crduser and its home directory.
 
 cat >/etc/pam.d/xrdp-sesman <<'EOF'
 #%PAM-1.0

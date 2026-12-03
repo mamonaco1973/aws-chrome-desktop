@@ -2,16 +2,16 @@
 # Packer Build: Xubuntu AMI on Ubuntu 26.04 (Resolute)
 # ------------------------------------------------------------------------------
 # Purpose:
-#   - Build a custom AMI for Xubuntu + XRDP.
+#   - Build a custom AMI for Xubuntu + XRDP + Chrome Remote Desktop.
 #   - Start from Canonical Ubuntu 26.04 (Resolute) AMI.
-#   - Run provisioning scripts to install desktop and tools.
+#   - Install only what a CRD demo needs: Xfce, XRDP, Chrome, the CRD
+#     host, and the AWS CLI (user data reads Secrets Manager with it).
 #   - Output a timestamped AMI for Terraform or EC2 launches.
 #
 # Notes:
 #   - Requires outbound internet during provisioning.
 #   - vpc_id/subnet_id may be empty to use default network.
 # ==============================================================================
-
 
 # ------------------------------------------------------------------------------
 # Packer Plugin Configuration
@@ -26,7 +26,6 @@ packer {
     }
   }
 }
-
 
 # ------------------------------------------------------------------------------
 # Data Source: Base Ubuntu 26.04 AMI
@@ -44,7 +43,6 @@ data "amazon-ami" "ubuntu_2604" {
   owners      = ["099720109477"] # Canonical AWS account ID.
 }
 
-
 # ------------------------------------------------------------------------------
 # Variables: Build-Time Inputs
 # ------------------------------------------------------------------------------
@@ -55,7 +53,7 @@ variable "region" {
 }
 
 variable "instance_type" {
-  default = "m5.2xlarge" # Larger build instance for faster provisioning.
+  default = "m5.large" # The trimmed image needs no large build instance.
 }
 
 variable "vpc_id" {
@@ -68,18 +66,17 @@ variable "subnet_id" {
   default     = ""
 }
 
-
 # ------------------------------------------------------------------------------
 # Amazon-EBS Source Block
 # ------------------------------------------------------------------------------
 # Launches a temporary instance from the base AMI and creates a reusable AMI.
 # ------------------------------------------------------------------------------
-source "amazon-ebs" "xubuntu_ami" {
+source "amazon-ebs" "chrome_desktop_ami" {
   region        = var.region
   instance_type = var.instance_type
   source_ami    = data.amazon-ami.ubuntu_2604.id
   ssh_username  = "ubuntu"
-  ami_name      = "xubuntu_ami_${replace(timestamp(), ":", "-")}"
+  ami_name      = "chrome_desktop_ami_${replace(timestamp(), ":", "-")}"
   ssh_interface = "public_ip"
   vpc_id        = var.vpc_id
   subnet_id     = var.subnet_id
@@ -89,24 +86,23 @@ source "amazon-ebs" "xubuntu_ami" {
   # ---------------------------------------------------------------------------
   launch_block_device_mappings {
     device_name           = "/dev/sda1"
-    volume_size           = "64"
+    volume_size           = "32"
     volume_type           = "gp3"
     delete_on_termination = "true"
   }
 
   tags = {
-    Name = "xubuntu_ami_${replace(timestamp(), ":", "-")}"
+    Name = "chrome_desktop_ami_${replace(timestamp(), ":", "-")}"
   }
 }
-
 
 # ------------------------------------------------------------------------------
 # Build Block: Provisioning Scripts
 # ------------------------------------------------------------------------------
-# Runs scripts in order to install desktop components and developer tooling.
+# Runs scripts in order to install the desktop, remote access, and Chrome.
 # ------------------------------------------------------------------------------
 build {
-  sources = ["source.amazon-ebs.xubuntu_ami"]
+  sources = ["source.amazon-ebs.chrome_desktop_ami"]
 
   # Install base packages and dependencies.
   provisioner "shell" {
@@ -132,63 +128,15 @@ build {
     execute_command = "sudo -E bash '{{.Path}}'"
   }
 
-  # Install Firefox.
+  # Install the Chrome Remote Desktop host (registered at runtime).
   provisioner "shell" {
-    script          = "./firefox.sh"
-    execute_command = "sudo -E bash '{{.Path}}'"
-  }
-
-  # Install VS Code.
-  provisioner "shell" {
-    script          = "./vscode.sh"
-    execute_command = "sudo -E bash '{{.Path}}'"
-  }
-
-  # Install HashiCorp tools.
-  provisioner "shell" {
-    script          = "./hashicorp.sh"
+    script          = "./crd.sh"
     execute_command = "sudo -E bash '{{.Path}}'"
   }
 
   # Install AWS CLI.
   provisioner "shell" {
     script          = "./awscli.sh"
-    execute_command = "sudo -E bash '{{.Path}}'"
-  }
-
-  # Install Azure CLI.
-  provisioner "shell" {
-    script          = "./azcli.sh"
-    execute_command = "sudo -E bash '{{.Path}}'"
-  }
-
-  # Install Google Cloud CLI.
-  provisioner "shell" {
-    script          = "./gcloudcli.sh"
-    execute_command = "sudo -E bash '{{.Path}}'"
-  }
-
-  # Install Docker.
-  provisioner "shell" {
-    script          = "./docker.sh"
-    execute_command = "sudo -E bash '{{.Path}}'"
-  }
-
-  # Install Postman.
-  provisioner "shell" {
-    script          = "./postman.sh"
-    execute_command = "sudo -E bash '{{.Path}}'"
-  }
-
-  # Install KRDC (RDP client).
-  provisioner "shell" {
-    script          = "./krdc.sh"
-    execute_command = "sudo -E bash '{{.Path}}'"
-  }
-
-  # Install OnlyOffice.
-  provisioner "shell" {
-    script          = "./onlyoffice.sh"
     execute_command = "sudo -E bash '{{.Path}}'"
   }
 

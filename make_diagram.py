@@ -6,8 +6,8 @@ from inline SVG, so a `prefers-color-scheme` media query inside the document is
 silently dropped. The README pairs them with <picture>, which GitHub honours.
 
 A README diagram is studied, not narrated, so it is COMPLETE rather than
-minimal: the AMI pipeline, the NAT gateway, the secret store, the EFS mount
-and the domain membership of both hosts are all on it.
+minimal: the AMI pipeline, the secret store, the outbound CRD connections
+and the SSM registration path of both hosts are all on it.
 
 Run:  python3 make_diagram.py
 """
@@ -99,72 +99,72 @@ def gutter_y(r):
 # ------------------------------------------------------------------------------
 # Layout
 # ------------------------------------------------------------------------------
-# The Xubuntu desktop is the hub (amber, the subject of the project). The image
-# pipeline runs down the left column into it, RDP clients come in from above,
-# the Windows admin host sits beside it, and the domain controller anchors
-# the bottom, with EFS, Secrets Manager and the NAT gateway around them.
+# The two desktops (amber) sit on the middle-bottom row with Secrets Manager
+# between them. Chrome Remote Desktop (Google) is above: both hosts dial out
+# to it and your browser meets them there. The AMI pipeline runs down the
+# left column into the Xubuntu host, and register-crd.sh reaches both hosts
+# through SSM Run Command along the bottom.
 #
 # id: (x, y, colour key, icon, title, subtitle)
 NODES.update({
     "ubuntu":   (COL[0], ROW[0], "navy", "layers", "Ubuntu 26.04 LTS",
                  "Canonical base AMI"),
-    "client":   (COL[1], ROW[0], "navy", "globe", "RDP client",
-                 "from the internet, AD credentials"),
-    "ami":      (COL[0], ROW[1], "blue", "layers", "Xubuntu AMI",
-                 "Packer: Xfce, XRDP, dev tools"),
-    "desk":     (COL[1], ROW[1], "amber", "monitor", "Xubuntu Desktop",
-                 "xubuntu-instance, XRDP, public subnet"),
-    "windows":  (COL[2], ROW[1], "blue", "monitor", "Windows Server 2022",
-                 "xubuntu-ad-admin, RSAT, public subnet"),
-    "efs":      (COL[0], ROW[2], "store", "database", "Amazon EFS",
-                 "/home and /efs, shared"),
-    "secrets":  (COL[2], ROW[2], "store", "key", "Secrets Manager",
-                 "AD admin + user passwords"),
-    "nat":      (COL[0], ROW[3], "navy", "network", "NAT Gateway",
-                 "outbound for the private DC subnet"),
-    "dc":       (COL[1], ROW[3], "purple", "users", "mini-AD (Samba DC)",
-                 "users, groups, Kerberos, DNS"),
+    "ws":       (COL[1], ROW[0], "navy", "globe", "Your workstation",
+                 "browser + register-crd.sh"),
+    "ami":      (COL[0], ROW[1], "blue", "layers", "Chrome Desktop AMI",
+                 "Packer: Xfce, XRDP, CRD host"),
+    "google":   (COL[1], ROW[1], "purple", "globe", "Chrome Remote Desktop",
+                 "Google: sign-in, relay, devices"),
+    "desk":     (COL[0], ROW[2], "amber", "monitor", "Xubuntu Desktop",
+                 "crd-xubuntu; no inbound ports"),
+    "secrets":  (COL[1], ROW[2], "store", "key", "Secrets Manager",
+                 "crduser passwords + CRD PIN"),
+    "windows":  (COL[2], ROW[2], "amber", "monitor", "Windows Server 2025",
+                 "crd-windows; curtain mode"),
+    "ssm":      (COL[1], ROW[3], "blue", "terminal", "SSM Run Command",
+                 "delivers each one-time code"),
 })
 
-ubu, cli, ami, m, win = _r("ubuntu"), _r("client"), _r("ami"), _r("desk"), _r("windows")
-efs, sec, nat, dc = _r("efs"), _r("secrets"), _r("nat"), _r("dc")
-FAN = 60                      # the three lines leaving the desktop's underside
-OUT = win[2] + 20             # Windows' domain line runs down the right margin
+ubu, ws, ami, g = _r("ubuntu"), _r("ws"), _r("ami"), _r("google")
+m, sec, win, ssm = _r("desk"), _r("secrets"), _r("windows"), _r("ssm")
+OUT = win[2] + 20             # register-crd.sh runs down the right margin
 
 # id: (path, colour key, label, label_x, label_y, anchor)
 EDGES = {
     "e_packer": (f"M{ubu[4]},{ubu[3]} V{ami[1] - 5}", "navy",
                  "packer build", ubu[4] + 14, gutter_y(0) + 6, "start"),
-    "e_launch": (f"M{ami[2]},{ami[5]} H{m[0] - 5}", "navy",
-                 "launch", gutter_x(0), ami[5] - 12, "middle"),
-    "e_rdp":    (f"M{cli[4]},{cli[3]} V{m[1] - 5}", "line",
-                 "RDP :3389, SSH :22", cli[4] + 14, gutter_y(0) + 6, "start"),
-    "e_winrdp": (f"M{cli[2]},{cli[5]} H{win[4]} V{win[1] - 5}", "line",
-                 "RDP :3389", gutter_x(1), cli[5] - 12, "middle"),
-    "e_smb":    (f"M{win[0]},{win[5]} H{m[2] + 5}", "local",
-                 "SMB: Z: is /efs", gutter_x(1), win[5] - 12, "middle"),
-    "e_efs":    (f"M{m[4] - FAN},{m[3]} V{efs[5]} H{efs[2] + 5}", "store",
-                 "NFS :2049 (TLS)", (m[4] - FAN + efs[2]) / 2, efs[5] - 12, "middle"),
-    "e_sec":    (f"M{m[4] + FAN},{m[3]} V{sec[5]} H{sec[0] - 5}", "store",
-                 "join password", (m[4] + FAN + sec[0]) / 2, sec[5] - 12, "middle"),
-    "e_winsec": (f"M{win[4]},{win[3]} V{sec[1] - 5}", "store",
-                 "join password", win[4] + 14, gutter_y(1) + 6, "start"),
-    "e_sssd":   (f"M{m[4]},{m[3]} V{dc[1] - 5}", "purple",
-                 "SSSD (AD provider)", m[4] + 14, gutter_y(2) + 6, "start"),
-    "e_winad":  (f"M{win[2]},{win[5] + 30} H{OUT} V{dc[5]} H{dc[2] + 5}", "purple",
-                 "domain member", (dc[2] + sec[4]) / 2, dc[5] - 12, "middle"),
-    "e_nat":    (f"M{dc[0]},{dc[5]} H{nat[2] + 5}", "navy",
-                 "outbound", gutter_x(0), dc[5] - 12, "middle"),
+    "e_launch": (f"M{ami[4]},{ami[3]} V{m[1] - 5}", "navy",
+                 "launch", ami[4] + 14, gutter_y(1) + 6, "start"),
+    "e_web":    (f"M{ws[4]},{ws[3]} V{g[1] - 5}", "line",
+                 "get code; connect with PIN", ws[4] + 14, gutter_y(0) + 6, "start"),
+    "e_dout":   (f"M{m[2]},{m[1] + 25} H{gutter_x(0)} V{g[5]} H{g[0] - 5}", "purple",
+                 "HTTPS out", gutter_x(0), (g[5] + m[1]) / 2 + 6, "middle"),
+    "e_wout":   (f"M{win[4]},{win[1]} V{g[5]} H{g[2] + 5}", "purple",
+                 "HTTPS out", win[4] + 14, (g[5] + win[1]) / 2 + 6, "start"),
+    "e_dsec":   (f"M{m[2]},{sec[5] + 15} H{sec[0] - 5}", "store",
+                 "password, PIN", gutter_x(0), sec[5] + 3, "middle"),
+    "e_wsec":   (f"M{win[0]},{sec[5] + 15} H{sec[2] + 5}", "store",
+                 "password, PIN", gutter_x(1), sec[5] + 3, "middle"),
+    "e_reg":    (f"M{ws[2]},{ws[5]} H{OUT} V{ssm[5] + 20} H{ssm[2] + 5}", "line",
+                 "register-crd.sh: one code per host", (ws[2] + OUT) / 2, ws[5] - 12,
+                 "middle"),
+    "e_sdesk":  (f"M{ssm[0]},{ssm[5]} H{m[4]} V{m[3] + 5}", "local",
+                 "start-host", (ssm[0] + m[4]) / 2, ssm[5] - 12, "middle"),
+    "e_swin":   (f"M{ssm[2]},{ssm[5] - 20} H{win[4]} V{win[3] + 5}", "local",
+                 "remoting_start_host", win[4] + 14, gutter_y(2) + 6, "start"),
 }
 
-ALT = ("Packer builds an Xubuntu desktop AMI from Canonical's Ubuntu 26.04 LTS image, "
-       "and the Xubuntu desktop instance is launched from it. An RDP client reaches "
-       "the Xubuntu desktop over RDP or SSH, and a Windows Server 2022 admin host over "
-       "RDP; both hosts are in the public subnet. The desktop mounts its home "
-       "directories and a shared area from Amazon EFS over NFS, and shares that "
-       "area to the Windows host over SMB. Both hosts read the AD join password "
-       "from Secrets Manager and join the mini-AD domain controller, which sits in "
-       "a private subnet and reaches the internet through a NAT gateway.")
+ALT = ("Packer builds a Chrome Desktop AMI (Xfce, XRDP and the Chrome Remote "
+       "Desktop host) from Canonical's Ubuntu 26.04 LTS image, and the Xubuntu "
+       "desktop is launched from it. A Windows Server 2025 host runs beside it. "
+       "Both hosts read their crduser password and the Chrome Remote Desktop PIN "
+       "from Secrets Manager, and both make outbound HTTPS connections to Google's "
+       "Chrome Remote Desktop service, where your browser gets a one-time code "
+       "and later connects with the PIN. register-crd.sh on your workstation "
+       "sends each code to its host through SSM Run Command, which runs "
+       "start-host on Xubuntu and remoting_start_host on Windows. Neither "
+       "host accepts inbound connections; XRDP, SSH and RDP are reached "
+       "through SSM port forwarding.")
 
 # ------------------------------------------------------------------------------
 # Rendering

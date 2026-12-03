@@ -3,21 +3,14 @@
 # ================================================================================
 # Purpose:
 #   - Creates an EC2 role that can:
-#       - Read the AD admin secret from AWS Secrets Manager.
-#       - Register as an SSM managed instance.
+#       - Read the lab's two secrets (crduser's password and the CRD PIN).
+#       - Register as an SSM managed instance. register-crd.sh sends the
+#         Chrome Remote Desktop code to the hosts through SSM Run Command.
 #   - Creates an instance profile to attach the role to EC2 instances.
 #
 # Notes:
 #   - Role/profile names include an auto-generated suffix to avoid collisions
 #     across repeated deployments.
-#   - Secret access is scoped to the admin secret ARN only.
-# ================================================================================
-
-# ================================================================================
-# RANDOM SUFFIX: IAM Name Uniqueness
-# ================================================================================
-# Purpose:
-#   - Ensures IAM role/profile names are unique across repeated deployments.
 # ================================================================================
 
 resource "random_id" "iam_suffix" {
@@ -25,14 +18,11 @@ resource "random_id" "iam_suffix" {
 }
 
 locals {
-  iam_id = "xubuntu-${lower(var.netbios)}-${random_id.iam_suffix.hex}"
+  iam_id = "crd-${random_id.iam_suffix.hex}"
 }
 
 # ================================================================================
 # RESOURCE: aws_iam_role.ec2_secrets_role
-# ================================================================================
-# Purpose:
-#   - Trust role assumed by EC2 instances.
 # ================================================================================
 
 resource "aws_iam_role" "ec2_secrets_role" {
@@ -53,13 +43,10 @@ resource "aws_iam_role" "ec2_secrets_role" {
 # ================================================================================
 # RESOURCE: aws_iam_policy.secrets_policy
 # ================================================================================
-# Purpose:
-#   - Grants read access to the required Secrets Manager secret.
-# ================================================================================
 
 resource "aws_iam_policy" "secrets_policy" {
   name        = "tf-secrets-read-${local.iam_id}"
-  description = "Allow EC2 to read required Secrets Manager secret"
+  description = "Allow EC2 to read the Chrome Remote Desktop lab secrets"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -70,30 +57,21 @@ resource "aws_iam_policy" "secrets_policy" {
         "secretsmanager:DescribeSecret"
       ]
       Resource = [
-        data.aws_secretsmanager_secret.admin_secret.arn
+        data.aws_secretsmanager_secret.user_secret.arn,
+        data.aws_secretsmanager_secret.pin_secret.arn
       ]
     }]
   })
 }
 
 # ================================================================================
-# ATTACHMENT: AmazonSSMManagedInstanceCore
-# ================================================================================
-# Purpose:
-#   - Enables SSM agent registration and management.
+# ATTACHMENTS
 # ================================================================================
 
 resource "aws_iam_role_policy_attachment" "attach_ssm_policy" {
   role       = aws_iam_role.ec2_secrets_role.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
-
-# ================================================================================
-# ATTACHMENT: Secrets Manager Read Policy
-# ================================================================================
-# Purpose:
-#   - Attaches the custom Secrets Manager policy to the EC2 role.
-# ================================================================================
 
 resource "aws_iam_role_policy_attachment" "attach_secrets_policy" {
   role       = aws_iam_role.ec2_secrets_role.name
@@ -102,9 +80,6 @@ resource "aws_iam_role_policy_attachment" "attach_secrets_policy" {
 
 # ================================================================================
 # RESOURCE: aws_iam_instance_profile.ec2_secrets_profile
-# ================================================================================
-# Purpose:
-#   - Instance profile used to attach the IAM role to EC2 instances.
 # ================================================================================
 
 resource "aws_iam_instance_profile" "ec2_secrets_profile" {

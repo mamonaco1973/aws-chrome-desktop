@@ -1,16 +1,16 @@
 #!/bin/bash
 # ==============================================================================
-# AD + Server Infrastructure Teardown Script
+# Chrome Remote Desktop Lab Teardown Script
 # ------------------------------------------------------------------------------
 # Performs controlled teardown of deployed AWS resources:
-#   1. Destroy EC2 servers (Terraform).
+#   1. Destroy the EC2 hosts (Terraform).
 #   2. Deregister Packer-built AMIs and delete snapshots.
-#   3. Delete AD secrets and destroy AD infrastructure.
+#   3. Destroy the VPC and secrets (Terraform). The secrets have no recovery
+#      window, so a rebuild can reuse their names at once.
 #
-# WARNING:
-#   - Secrets are deleted with no recovery window.
-#   - Requires AWS CLI and Terraform configured.
-#   - Intended for full environment removal.
+# NOTE:
+#   - The hosts stay listed (offline) in your Chrome Remote Desktop device
+#     list. Delete them at https://remotedesktop.google.com/access.
 #
 # Exit Codes:
 #   - 0 : Success.
@@ -25,11 +25,9 @@ set -e
 
 
 # ------------------------------------------------------------------------------
-# Phase 1: Destroy EC2 Server Instances
+# Phase 1: Destroy EC2 Hosts
 # ------------------------------------------------------------------------------
-# Removes all resources defined in 03-servers Terraform module.
-# ------------------------------------------------------------------------------
-echo "NOTE: Destroying EC2 server instances..."
+echo "NOTE: Destroying EC2 hosts..."
 
 cd 03-servers || { echo "ERROR: Missing 03-servers dir"; exit 1; }
 
@@ -42,62 +40,37 @@ cd .. || exit
 # ------------------------------------------------------------------------------
 # Phase 2: Deregister AMIs and Delete Snapshots
 # ------------------------------------------------------------------------------
-# Removes AMIs matching xubuntu_ami* pattern and deletes snapshots.
+# Removes AMIs matching chrome_desktop_ami* and deletes their snapshots.
 # ------------------------------------------------------------------------------
 echo "NOTE: Deregistering project AMIs and deleting snapshots..."
 
 for ami_id in $(aws ec2 describe-images \
     --owners self \
-    --filters "Name=name,Values=xubuntu_ami*" \
+    --filters "Name=name,Values=chrome_desktop_ami*" \
     --query "Images[].ImageId" \
     --output text); do
 
-  for snapshot_id in $(aws ec2 describe-images \
+  snapshot_ids=$(aws ec2 describe-images \
       --image-ids "$ami_id" \
       --query "Images[].BlockDeviceMappings[].Ebs.SnapshotId" \
-      --output text); do
+      --output text)
 
-    echo "NOTE: Deregistering AMI: $ami_id"
-    aws ec2 deregister-image --image-id "$ami_id"
+  echo "NOTE: Deregistering AMI: $ami_id"
+  aws ec2 deregister-image --image-id "$ami_id"
 
+  for snapshot_id in $snapshot_ids; do
     echo "NOTE: Deleting snapshot: $snapshot_id"
     aws ec2 delete-snapshot --snapshot-id "$snapshot_id"
-
   done
 done
 
 
 # ------------------------------------------------------------------------------
-# Phase 3: Destroy AD Resources
+# Phase 3: Destroy Network and Secrets
 # ------------------------------------------------------------------------------
-# Permanently delete AD Secrets Manager entries and destroy AD module.
-# ------------------------------------------------------------------------------
-echo "NOTE: Deleting AD secrets..."
+echo "NOTE: Destroying network and secrets..."
 
-aws secretsmanager delete-secret \
-  --secret-id "akumar_ad_credentials_xubuntu" \
-  --force-delete-without-recovery
-
-aws secretsmanager delete-secret \
-  --secret-id "jsmith_ad_credentials_xubuntu" \
-  --force-delete-without-recovery
-
-aws secretsmanager delete-secret \
-  --secret-id "edavis_ad_credentials_xubuntu" \
-  --force-delete-without-recovery
-
-aws secretsmanager delete-secret \
-  --secret-id "rpatel_ad_credentials_xubuntu" \
-  --force-delete-without-recovery
-
-aws secretsmanager delete-secret \
-  --secret-id "admin_ad_credentials_xubuntu" \
-  --force-delete-without-recovery
-
-
-echo "NOTE: Destroying AD Terraform resources..."
-
-cd 01-directory || { echo "ERROR: Missing 01-directory dir"; exit 1; }
+cd 01-network || { echo "ERROR: Missing 01-network dir"; exit 1; }
 
 terraform init
 terraform destroy -auto-approve
@@ -109,6 +82,8 @@ cd .. || exit
 # Completion
 # ------------------------------------------------------------------------------
 echo "NOTE: Infrastructure teardown complete."
+echo "NOTE: Remove the offline 'AWS - Xubuntu 26.04' and 'AWS - Windows 2025'"
+echo "      entries at https://remotedesktop.google.com/access"
 
 # ==============================================================================
 # End of Script
